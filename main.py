@@ -1,0 +1,26 @@
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
+from backend.routes import router
+from database.seed import seed_database
+
+app = FastAPI(title="TRAVEL MAP RUSSIA")
+app.add_middleware(SessionMiddleware, secret_key="travel-map-development-key")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(router)
+
+@app.get("/tour/{attraction_id}")
+async def tour_page(attraction_id: int):
+    return FileResponse("frontend/tour.html")
+
+@app.get("/account")
+async def account_page():
+    return FileResponse("frontend/account.html")
+
+app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
+
+@app.on_event("startup")
+async def startup(): await seed_database()
+
