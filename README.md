@@ -17,14 +17,14 @@ uvicorn main:app --reload
 
 - `backend/` — API, модели SQLAlchemy и авторизация.
 - `database/` — асинхронный движок и seed-данные.
-- `services/` — рекомендации и бизнес-правила.
-- `analytics/` — Pandas и Plotly.
 - `frontend/` — HTML, CSS и JavaScript.
-- `tests/` — проверки API и алгоритма рекомендаций.
+- `tests/` — проверки API, авторизации, бронирований и маршрутов.
 
 ## Git-командная разработка
 
 Работайте в feature-ветках: `git switch -c feature/catalog`, затем Pull Request в `develop`, а после проверки — merge в `main` релизным участником. Прямые коммиты в `main` запрещены.
 
 GUI находится в `frontend/`; `async def`, `AsyncSession`, `asyncio.gather` — в `backend/routes.py`; SQL — в `database/` и `backend/models.py`. Пароли хранятся как PBKDF2-SHA256 хеши с солью.
+
+Основной учебный сценарий: каталог → страница места → бронирование → профиль → многодневный маршрут. Аналитика и сложные рекомендации отключены, чтобы код было проще защищать.
 
