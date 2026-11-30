@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.db import get_session, SessionLocal
-from backend.models import User, Region, Category, Attraction, Tour, Booking, Review, Favorite, Gallery, Trip, TripDay, TripActivity
+from backend.models import User, Region, Category, Attraction, Tour, Booking, Review, Gallery, Trip, TripDay, TripActivity
 from passlib.context import CryptContext
 
 router = APIRouter(prefix="/api")
@@ -31,11 +31,11 @@ MAX_IMAGE_SIZE = 3 * 1024 * 1024
 def item_json(a, cat=""):
     return {"id": a.id, "name": a.name, "description": a.description, "city": a.city, "price": a.price, "duration": a.duration, "rating": a.rating, "lat": a.latitude, "lon": a.longitude, "category": cat, "image_url": a.image_url}
 
-def user_json(u, bookings=0, favorites=0):
+def user_json(u, bookings=0):
     return {"id": u.id, "name": u.name, "email": u.email, "is_admin": u.is_admin,
             "avatar_url": u.avatar_url or "/static/images/default-avatar.png",
             "created_at": u.created_at.isoformat() if u.created_at else None,
-            "bookings_count": bookings, "favorites_count": favorites}
+            "bookings_count": bookings}
 
 @router.post("/auth/register")
 async def register(data: Register, request: Request, db: AsyncSession = Depends(get_session)):
@@ -58,8 +58,7 @@ async def auth_me(request: Request, db: AsyncSession = Depends(get_session)):
     if not u:
         request.session.clear(); return {"authenticated": False}
     bookings = (await db.execute(select(func.count(Booking.id)).where(Booking.user_id == uid))).scalar_one()
-    favorites = (await db.execute(select(func.count(Favorite.id)).where(Favorite.user_id == uid))).scalar_one()
-    return {"authenticated": True, "user": user_json(u, bookings, favorites)}
+    return {"authenticated": True, "user": user_json(u, bookings)}
 
 @router.post("/auth/logout")
 async def logout(request: Request): request.session.clear(); return {"message": "Вы вышли"}
@@ -70,8 +69,7 @@ async def profile(request: Request, db: AsyncSession = Depends(get_session)):
     if not uid: raise HTTPException(401, "Войдите в аккаунт")
     u = (await db.execute(select(User).where(User.id == uid))).scalar_one()
     rows = (await db.execute(select(Booking, Tour, Attraction).join(Tour, Booking.tour_id == Tour.id).join(Attraction, Tour.attraction_id == Attraction.id).where(Booking.user_id == uid).order_by(Booking.created_at.desc()))).all()
-    favs = (await db.execute(select(Attraction).join(Favorite, Favorite.attraction_id == Attraction.id).where(Favorite.user_id == uid))).scalars().all()
-    return {"user": user_json(u, len(rows), len(favs)), "bookings": [{"id":b.id,"tour_id":t.id,"title":t.title,"image_url":a.image_url,"city":a.city,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b,t,a in rows], "favorites": [item_json(a) for a in favs]}
+    return {"user": user_json(u, len(rows)), "bookings": [{"id":b.id,"tour_id":t.id,"title":t.title,"image_url":a.image_url,"city":a.city,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b,t,a in rows]}
 
 @router.patch("/profile")
 async def update_profile(data: ProfileUpdate, request: Request, db: AsyncSession = Depends(get_session)):
@@ -160,7 +158,7 @@ async def me(request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
     if not uid: raise HTTPException(401, "Войдите в аккаунт")
     u=(await db.execute(select(User).where(User.id==uid))).scalar_one(); bs=(await db.execute(select(Booking).where(Booking.user_id==uid))).scalars().all()
-    return {"user":user_json(u, len(bs), 0),"bookings":[{"id":b.id,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b in bs]}
+    return {"user":user_json(u, len(bs)),"bookings":[{"id":b.id,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b in bs]}
 
 @router.patch("/bookings/{booking_id}")
 async def update_booking(booking_id: int, data: BookingUpdate, request: Request, db: AsyncSession = Depends(get_session)):
@@ -183,23 +181,6 @@ async def cancel_booking(booking_id: int, request: Request, db: AsyncSession = D
     if not b: raise HTTPException(404, "Бронирование не найдено")
     if b.status == "cancelled": return {"message":"Бронирование уже отменено"}
     b.status="cancelled"; await db.commit(); return {"message":"Бронирование отменено"}
-
-@router.post("/favorites/{attraction_id}")
-async def add_favorite(attraction_id: int, request: Request, db: AsyncSession = Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401, "Войдите в аккаунт")
-    if not (await db.execute(select(Attraction).where(Attraction.id==attraction_id))).scalar_one_or_none(): raise HTTPException(404, "Объект не найден")
-    exists=(await db.execute(select(Favorite).where(Favorite.user_id==uid, Favorite.attraction_id==attraction_id))).scalar_one_or_none()
-    if not exists: db.add(Favorite(user_id=uid, attraction_id=attraction_id)); await db.commit()
-    return {"message":"Добавлено в избранное"}
-
-@router.delete("/favorites/{attraction_id}")
-async def remove_favorite(attraction_id: int, request: Request, db: AsyncSession = Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401, "Войдите в аккаунт")
-    item=(await db.execute(select(Favorite).where(Favorite.user_id==uid, Favorite.attraction_id==attraction_id))).scalar_one_or_none()
-    if item: await db.delete(item); await db.commit()
-    return {"message":"Удалено из избранного"}
 
 def trip_json(t, days):
     activities=[]; total=0

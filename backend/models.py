@@ -73,12 +73,6 @@ class Review(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     attraction_id: Mapped[int] = mapped_column(ForeignKey("attractions.id"))
 
-class Favorite(Base):
-    __tablename__ = "favorites"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    attraction_id: Mapped[int] = mapped_column(ForeignKey("attractions.id"))
-
 class Gallery(Base):
     __tablename__ = "gallery"
     id: Mapped[int] = mapped_column(primary_key=True)
