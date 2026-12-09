@@ -15,7 +15,6 @@
 - `backend/` — API, модели SQLAlchemy и авторизация.
 - `database/` — асинхронный движок и seed-данные.
 - `frontend/` — HTML, CSS и JavaScript.
-- `tests/` — проверки API, авторизации и бронирований.
 
 
 

@@ -3,6 +3,5 @@ __pycache__/
 .venv/
 .env
 travel_map.db
-.pytest_cache/
 .DS_Store
 
