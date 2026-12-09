@@ -16,10 +16,6 @@ app.include_router(router)
 async def tour_page(attraction_id: int):
     return FileResponse("frontend/tour.html")
 
-@app.get("/account")
-async def account_page():
-    return FileResponse("frontend/account.html")
-
 @app.get("/profile")
 async def profile_page():
     return FileResponse("frontend/profile.html")

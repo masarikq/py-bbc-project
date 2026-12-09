@@ -5,10 +5,7 @@
 ## Запуск на macOS
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload
+/private/tmp/travel-map-venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Откройте http://127.0.0.1:8000. Демо-доступ: `admin@travel.ru` / `admin123`, `user@travel.ru` / `user123`.
