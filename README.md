@@ -8,7 +8,7 @@
 /private/tmp/travel-map-venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Откройте http://127.0.0.1:8000. Демо-доступ: `admin@travel.ru` / `admin123`, `user@travel.ru` / `user123`.
+Откройте http://127.0.0.1:8000. 
 
 ## Архитектура
 
@@ -17,11 +17,5 @@
 - `frontend/` — HTML, CSS и JavaScript.
 - `tests/` — проверки API, авторизации и бронирований.
 
-## Git-командная разработка
 
-Работайте в feature-ветках: `git switch -c feature/catalog`, затем Pull Request в `develop`, а после проверки — merge в `main` релизным участником. Прямые коммиты в `main` запрещены.
-
-GUI находится в `frontend/`; `async def`, `AsyncSession`, `asyncio.gather` — в `backend/routes.py`; SQL — в `database/` и `backend/models.py`. Пароли хранятся как PBKDF2-SHA256 хеши с солью.
-
-Основной учебный сценарий: каталог → страница места → бронирование → профиль.
 
