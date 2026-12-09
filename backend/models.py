@@ -79,37 +79,3 @@ class Gallery(Base):
     attraction_id: Mapped[int] = mapped_column(ForeignKey("attractions.id"))
     image_url: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-
-class Trip(Base):
-    __tablename__ = "trips"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    region_id: Mapped[int] = mapped_column(ForeignKey("regions.id"))
-    title: Mapped[str] = mapped_column(String(150))
-    start_date: Mapped[date] = mapped_column(Date)
-    duration_days: Mapped[int] = mapped_column(Integer)
-    participants: Mapped[int] = mapped_column(Integer)
-    budget: Mapped[float] = mapped_column(Float, default=0)
-    status: Mapped[str] = mapped_column(String(30), default="planning")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-class TripDay(Base):
-    __tablename__ = "trip_days"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    trip_id: Mapped[int] = mapped_column(ForeignKey("trips.id"))
-    day_number: Mapped[int] = mapped_column(Integer)
-    day_date: Mapped[date] = mapped_column(Date)
-    notes: Mapped[str] = mapped_column(Text, default="")
-
-class TripActivity(Base):
-    __tablename__ = "trip_activities"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    trip_day_id: Mapped[int] = mapped_column(ForeignKey("trip_days.id"))
-    attraction_id: Mapped[int] = mapped_column(ForeignKey("attractions.id"))
-    start_time: Mapped[str] = mapped_column(String(10), default="")
-    end_time: Mapped[str] = mapped_column(String(10), default="")
-    position: Mapped[int] = mapped_column(Integer, default=0)
-    notes: Mapped[str] = mapped_column(Text, default="")
-    custom_price: Mapped[float] = mapped_column(Float, nullable=True)
-

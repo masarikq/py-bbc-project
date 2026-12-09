@@ -1,13 +1,13 @@
 import asyncio
 import secrets
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database.db import get_session, SessionLocal
-from backend.models import User, Region, Category, Attraction, Tour, Booking, Review, Gallery, Trip, TripDay, TripActivity
+from backend.models import User, Region, Category, Attraction, Tour, Booking, Review, Gallery
 from passlib.context import CryptContext
 
 router = APIRouter(prefix="/api")
@@ -19,10 +19,6 @@ class BookingIn(BaseModel): tour_id: int; booking_date: date; participants: int 
 class ProfileUpdate(BaseModel): name: str = Field(min_length=2, max_length=80)
 class PasswordUpdate(BaseModel): old_password: str; new_password: str = Field(min_length=6, max_length=128)
 class BookingUpdate(BaseModel): booking_date: date; participants: int = Field(ge=1, le=20)
-class TripCreate(BaseModel): title: str = Field(min_length=2, max_length=150); region_id: int; start_date: date; duration_days: int = Field(ge=1, le=30); participants: int = Field(ge=1, le=50); budget: float = Field(ge=0)
-class TripUpdate(BaseModel): title: str | None = None; start_date: date | None = None; duration_days: int | None = Field(default=None, ge=1, le=30); participants: int | None = Field(default=None, ge=1, le=50); budget: float | None = Field(default=None, ge=0)
-class ActivityCreate(BaseModel): attraction_id: int; start_time: str = ""; end_time: str = ""; notes: str = ""; custom_price: float | None = Field(default=None, ge=0)
-class ActivityUpdate(BaseModel): start_time: str | None = None; end_time: str | None = None; notes: str | None = None; position: int | None = Field(default=None, ge=0)
 
 AVATAR_DIR = Path("frontend/static/images/avatars")
 ALLOWED_IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
@@ -129,7 +125,7 @@ async def region_detail(region_id: int, db: AsyncSession = Depends(get_session))
     if not r: raise HTTPException(404,"Регион не найден")
     attrs=(await db.execute(select(Attraction).where(Attraction.region_id==region_id))).scalars().all()
     cats={c.id:c.name for c in (await db.execute(select(Category))).scalars().all()}
-    return {"region":{"id":r.id,"name":r.name,"description":r.description or f"Путешествие по региону {r.name}","cover_image":r.cover_image,"best_season":r.best_season},"attractions":[item_json(a,cats.get(a.category_id,"")) for a in attrs]}
+    return {"region":{"id":r.id,"name":r.name,"description":r.description or f"Регион {r.name}","cover_image":r.cover_image,"best_season":r.best_season},"attractions":[item_json(a,cats.get(a.category_id,"")) for a in attrs]}
 
 @router.get("/attractions/{attraction_id}")
 async def attraction_detail(attraction_id: int, db: AsyncSession = Depends(get_session)):
@@ -181,111 +177,3 @@ async def cancel_booking(booking_id: int, request: Request, db: AsyncSession = D
     if not b: raise HTTPException(404, "Бронирование не найдено")
     if b.status == "cancelled": return {"message":"Бронирование уже отменено"}
     b.status="cancelled"; await db.commit(); return {"message":"Бронирование отменено"}
-
-def trip_json(t, days):
-    activities=[]; total=0
-    for day in days:
-        day_items=[]
-        for a in sorted(day["activities"], key=lambda x:x.position):
-            price=a.custom_price if a.custom_price is not None else a.attraction.price
-            total += price
-            day_items.append({"id":a.id,"attraction_id":a.attraction_id,"name":a.attraction.name,"image_url":a.attraction.image_url,"city":a.attraction.city,"price":price,"lat":a.attraction.latitude,"lon":a.attraction.longitude,"start_time":a.start_time,"end_time":a.end_time,"position":a.position,"notes":a.notes})
-        activities.append({"id":day["day"].id,"day_number":day["day"].day_number,"date":str(day["day"].day_date),"notes":day["day"].notes,"activities":day_items})
-    return {"id":t.id,"title":t.title,"region_id":t.region_id,"start_date":str(t.start_date),"duration_days":t.duration_days,"participants":t.participants,"budget":t.budget,"status":t.status,"days":activities,"activities_total":total,"per_person":total/t.participants if t.participants else total,"remaining_budget":t.budget-total}
-
-async def owned_trip(trip_id, uid, db):
-    t=(await db.execute(select(Trip).where(Trip.id==trip_id,Trip.user_id==uid))).scalar_one_or_none()
-    if not t: raise HTTPException(404,"Маршрут не найден")
-    days=(await db.execute(select(TripDay).where(TripDay.trip_id==trip_id).order_by(TripDay.day_number))).scalars().all(); result=[]
-    for day in days:
-        acts=(await db.execute(select(TripActivity,Attraction).join(Attraction,TripActivity.attraction_id==Attraction.id).where(TripActivity.trip_day_id==day.id))).all()
-        result.append({"day":day,"activities":[type("ActivityView",(),{"id":a.id,"attraction_id":a.attraction_id,"start_time":a.start_time,"end_time":a.end_time,"position":a.position,"notes":a.notes,"custom_price":a.custom_price,"attraction":at})() for a,at in acts]})
-    return t,result
-
-@router.post("/trips")
-async def create_trip(data: TripCreate, request: Request, db: AsyncSession = Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    if not (await db.execute(select(Region).where(Region.id==data.region_id))).scalar_one_or_none(): raise HTTPException(404,"Регион не найден")
-    t=Trip(user_id=uid,region_id=data.region_id,title=data.title,start_date=data.start_date,duration_days=data.duration_days,participants=data.participants,budget=data.budget); db.add(t); await db.flush()
-    for n in range(data.duration_days): db.add(TripDay(trip_id=t.id,day_number=n+1,day_date=data.start_date+timedelta(days=n)))
-    await db.commit(); t,days=await owned_trip(t.id,uid,db); return trip_json(t,days)
-
-@router.get("/trips")
-async def list_trips(request: Request, db: AsyncSession = Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    trips=(await db.execute(select(Trip).where(Trip.user_id==uid).order_by(Trip.updated_at.desc()))).scalars().all(); result=[]
-    for t in trips:
-        count=(await db.execute(select(func.count(TripActivity.id)).join(TripDay,TripActivity.trip_day_id==TripDay.id).where(TripDay.trip_id==t.id))).scalar_one()
-        result.append({"id":t.id,"title":t.title,"region_id":t.region_id,"start_date":str(t.start_date),"duration_days":t.duration_days,"participants":t.participants,"budget":t.budget,"status":t.status,"activities_count":count})
-    return {"trips":result}
-
-@router.get("/trips/{trip_id}")
-async def get_trip(trip_id:int, request:Request, db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    t,days=await owned_trip(trip_id,uid,db); return trip_json(t,days)
-
-@router.patch("/trips/{trip_id}")
-async def update_trip(trip_id:int,data:TripUpdate,request:Request,db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id")
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    t,days=await owned_trip(trip_id,uid,db)
-    if data.title is not None:t.title=data.title
-    if data.start_date is not None:
-        t.start_date=data.start_date
-        for d in days:d["day"].day_date=data.start_date+timedelta(days=d["day"].day_number-1)
-    if data.participants is not None:t.participants=data.participants
-    if data.budget is not None:t.budget=data.budget
-    if data.duration_days is not None:
-        if data.duration_days < t.duration_days:
-            for d in days:
-                if d["day"].day_number>data.duration_days:
-                    for a in d["activities"]: await db.delete((await db.execute(select(TripActivity).where(TripActivity.id==a.id))).scalar_one())
-                    await db.delete(d["day"])
-        elif data.duration_days > t.duration_days:
-            for n in range(t.duration_days+1,data.duration_days+1): db.add(TripDay(trip_id=t.id,day_number=n,day_date=t.start_date+timedelta(days=n-1)))
-        t.duration_days=data.duration_days
-    await db.commit(); t,days=await owned_trip(t.id,uid,db); return trip_json(t,days)
-
-@router.delete("/trips/{trip_id}")
-async def delete_trip(trip_id:int,request:Request,db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id");
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    t,days=await owned_trip(trip_id,uid,db)
-    for d in days:
-        for a in d["activities"]: await db.delete((await db.execute(select(TripActivity).where(TripActivity.id==a.id))).scalar_one())
-        await db.delete(d["day"])
-    await db.delete(t); await db.commit(); return {"message":"Маршрут удалён"}
-
-@router.post("/trips/{trip_id}/days/{day_id}/activities")
-async def add_trip_activity(trip_id:int,day_id:int,data:ActivityCreate,request:Request,db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id");
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    t,days=await owned_trip(trip_id,uid,db); day=(await db.execute(select(TripDay).where(TripDay.id==day_id,TripDay.trip_id==trip_id))).scalar_one_or_none()
-    if not day: raise HTTPException(404,"День маршрута не найден")
-    if not (await db.execute(select(Attraction).where(Attraction.id==data.attraction_id))).scalar_one_or_none(): raise HTTPException(404,"Активность не найдена")
-    duplicate=(await db.execute(select(TripActivity).where(TripActivity.trip_day_id==day_id,TripActivity.attraction_id==data.attraction_id))).scalar_one_or_none()
-    if duplicate: raise HTTPException(400,"Эта активность уже добавлена в этот день")
-    position=(await db.execute(select(func.count(TripActivity.id)).where(TripActivity.trip_day_id==day_id))).scalar_one(); db.add(TripActivity(trip_day_id=day_id,attraction_id=data.attraction_id,start_time=data.start_time,end_time=data.end_time,position=position,notes=data.notes,custom_price=data.custom_price)); await db.commit(); t,days=await owned_trip(t.id,uid,db); return trip_json(t,days)
-
-@router.patch("/trips/{trip_id}/activities/{activity_id}")
-async def update_trip_activity(trip_id:int,activity_id:int,data:ActivityUpdate,request:Request,db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id");
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    await owned_trip(trip_id,uid,db); a=(await db.execute(select(TripActivity).join(TripDay,TripActivity.trip_day_id==TripDay.id).where(TripActivity.id==activity_id,TripDay.trip_id==trip_id))).scalar_one_or_none()
-    if not a: raise HTTPException(404,"Активность маршрута не найдена")
-    for key in ("start_time","end_time","notes","position"):
-        if getattr(data,key) is not None:setattr(a,key,getattr(data,key))
-    await db.commit(); t,days=await owned_trip(trip_id,uid,db); return trip_json(t,days)
-
-@router.delete("/trips/{trip_id}/activities/{activity_id}")
-async def delete_trip_activity(trip_id:int,activity_id:int,request:Request,db:AsyncSession=Depends(get_session)):
-    uid=request.session.get("user_id");
-    if not uid: raise HTTPException(401,"Войдите в аккаунт")
-    await owned_trip(trip_id,uid,db); a=(await db.execute(select(TripActivity).join(TripDay,TripActivity.trip_day_id==TripDay.id).where(TripActivity.id==activity_id,TripDay.trip_id==trip_id))).scalar_one_or_none()
-    if not a: raise HTTPException(404,"Активность маршрута не найдена")
-    await db.delete(a); await db.commit(); return {"message":"Активность удалена"}
-
-

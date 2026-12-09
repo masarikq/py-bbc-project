@@ -28,14 +28,6 @@ async def profile_page():
 async def region_page(region_id: int):
     return FileResponse("frontend/region.html")
 
-@app.get("/planner/{region_id}")
-async def planner_page(region_id: int):
-    return FileResponse("frontend/planner.html")
-
-@app.get("/trips")
-async def trips_page():
-    return FileResponse("frontend/trips.html")
-
 app.mount("/", StaticFiles(directory="frontend", html=True), name="frontend")
 
 @app.on_event("startup")

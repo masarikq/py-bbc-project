@@ -56,7 +56,7 @@ async def seed_database():
         existing_users = (await s.execute(select(User))).scalars().first()
         if existing_users:
             for region in (await s.execute(select(Region))).scalars().all():
-                region.description = region.description or f"Путешествие по региону {region.name}: природа, культура и впечатления."
+                region.description = region.description or f"Регион {region.name}: природа, культура и впечатления."
                 region.cover_image = region.cover_image or "/static/images/nature-placeholder.svg"
                 region.best_season = region.best_season or "Круглый год"
             existing = (await s.execute(select(Attraction))).scalars().all()

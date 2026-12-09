@@ -18,7 +18,7 @@ uvicorn main:app --reload
 - `backend/` — API, модели SQLAlchemy и авторизация.
 - `database/` — асинхронный движок и seed-данные.
 - `frontend/` — HTML, CSS и JavaScript.
-- `tests/` — проверки API, авторизации, бронирований и маршрутов.
+- `tests/` — проверки API, авторизации и бронирований.
 
 ## Git-командная разработка
 
@@ -26,5 +26,5 @@ uvicorn main:app --reload
 
 GUI находится в `frontend/`; `async def`, `AsyncSession`, `asyncio.gather` — в `backend/routes.py`; SQL — в `database/` и `backend/models.py`. Пароли хранятся как PBKDF2-SHA256 хеши с солью.
 
-Основной учебный сценарий: каталог → страница места → бронирование → профиль → многодневный маршрут.
+Основной учебный сценарий: каталог → страница места → бронирование → профиль.
 
