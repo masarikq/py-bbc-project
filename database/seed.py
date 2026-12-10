@@ -5,6 +5,13 @@ from backend.models import User, Region, City, Category, Attraction, Tour
 
 pwd = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 REGIONS = [("Московская область", ["Москва", "Сергиев Посад"]), ("Ленинградская область", ["Санкт-Петербург", "Выборг"]), ("Республика Татарстан", ["Казань", "Елабуга"]), ("Краснодарский край", ["Сочи", "Краснодар"]), ("Иркутская область", ["Иркутск", "Байкальск"])]
+REGION_IMAGES = {
+    "Московская область": "/static/images/region-moscow-kremlin.jpg",
+    "Ленинградская область": "/static/images/region-petersburg-center.jpg",
+    "Республика Татарстан": "/static/images/region-kazan-center.jpg",
+    "Краснодарский край": "/static/images/region-krasnodar-center.jpg",
+    "Иркутская область": "/static/images/region-irkutsk-center.jpg",
+}
 CATS = ["Активный отдых", "Релакс и отдых", "Экскурсии", "Достопримечательности", "Природа", "Развлечения"]
 ITEMS = [
  ("Красная площадь", "Исторический центр Москвы", "Москва", 1200, 2, 4.9, 55.7539, 37.6208, "Достопримечательности"),
@@ -57,7 +64,7 @@ async def seed_database():
         if existing_users:
             for region in (await s.execute(select(Region))).scalars().all():
                 region.description = region.description or f"Регион {region.name}: природа, культура и впечатления."
-                region.cover_image = region.cover_image or "/static/images/nature-placeholder.svg"
+                region.cover_image = REGION_IMAGES.get(region.name, "/static/images/nature-placeholder.svg")
                 region.best_season = region.best_season or "Круглый год"
             existing = (await s.execute(select(Attraction))).scalars().all()
             for a in existing:
@@ -68,7 +75,7 @@ async def seed_database():
         s.add_all([User(email="admin@travel.ru", name="Администратор", password_hash=pwd.hash("admin123"), is_admin=True), User(email="user@travel.ru", name="Студент", password_hash=pwd.hash("user123"))])
         regions, cats = {}, {}
         for rn, cities in REGIONS:
-            r = Region(name=rn); s.add(r); await s.flush(); regions[rn] = r
+            r = Region(name=rn, cover_image=REGION_IMAGES[rn]); s.add(r); await s.flush(); regions[rn] = r
             for city in cities: s.add(City(name=city, region_id=r.id))
         for c in CATS:
             obj = Category(name=c); s.add(obj); await s.flush(); cats[c] = obj

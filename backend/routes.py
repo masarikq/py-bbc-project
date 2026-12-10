@@ -33,12 +33,14 @@ def user_json(u, bookings=0):
             "created_at": u.created_at.isoformat() if u.created_at else None,
             "bookings_count": bookings}
 
+#регистрация 
 @router.post("/auth/register")
 async def register(data: Register, request: Request, db: AsyncSession = Depends(get_session)):
     if (await db.execute(select(User).where(User.email == data.email))).scalar_one_or_none(): raise HTTPException(400, "Email уже зарегистрирован")
     u = User(email=data.email, name=data.name, password_hash=pwd.hash(data.password)); db.add(u); await db.commit(); request.session["user_id"] = u.id; request.session["is_admin"] = False
     return {"message": "Регистрация выполнена", "user": user_json(u)}
 
+#вход 
 @router.post("/auth/login")
 async def login(data: Login, request: Request, db: AsyncSession = Depends(get_session)):
     u = (await db.execute(select(User).where(User.email == data.email))).scalar_one_or_none()
@@ -46,6 +48,7 @@ async def login(data: Login, request: Request, db: AsyncSession = Depends(get_se
     request.session["user_id"] = u.id; request.session["is_admin"] = u.is_admin
     return {"user": user_json(u)}
 
+#проверка на вход
 @router.get("/auth/me")
 async def auth_me(request: Request, db: AsyncSession = Depends(get_session)):
     uid = request.session.get("user_id")
@@ -56,9 +59,11 @@ async def auth_me(request: Request, db: AsyncSession = Depends(get_session)):
     bookings = (await db.execute(select(func.count(Booking.id)).where(Booking.user_id == uid))).scalar_one()
     return {"authenticated": True, "user": user_json(u, bookings)}
 
+#выход
 @router.post("/auth/logout")
 async def logout(request: Request): request.session.clear(); return {"message": "Вы вышли"}
 
+#получения профиля
 @router.get("/profile")
 async def profile(request: Request, db: AsyncSession = Depends(get_session)):
     uid = request.session.get("user_id")
@@ -67,6 +72,7 @@ async def profile(request: Request, db: AsyncSession = Depends(get_session)):
     rows = (await db.execute(select(Booking, Tour, Attraction).join(Tour, Booking.tour_id == Tour.id).join(Attraction, Tour.attraction_id == Attraction.id).where(Booking.user_id == uid).order_by(Booking.created_at.desc()))).all()
     return {"user": user_json(u, len(rows)), "bookings": [{"id":b.id,"tour_id":t.id,"title":t.title,"image_url":a.image_url,"city":a.city,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b,t,a in rows]}
 
+#изменение профиля
 @router.patch("/profile")
 async def update_profile(data: ProfileUpdate, request: Request, db: AsyncSession = Depends(get_session)):
     uid = request.session.get("user_id")
@@ -74,6 +80,7 @@ async def update_profile(data: ProfileUpdate, request: Request, db: AsyncSession
     u = (await db.execute(select(User).where(User.id == uid))).scalar_one(); u.name = data.name; await db.commit()
     return {"user": user_json(u)}
 
+#загрузка аватара
 @router.post("/profile/avatar")
 async def upload_avatar(request: Request, file: UploadFile = File(...), db: AsyncSession = Depends(get_session)):
     uid = request.session.get("user_id")
@@ -85,12 +92,14 @@ async def upload_avatar(request: Request, file: UploadFile = File(...), db: Asyn
     AVATAR_DIR.mkdir(parents=True, exist_ok=True); suffix = ALLOWED_IMAGE_TYPES[file.content_type]; path = AVATAR_DIR / f"{secrets.token_urlsafe(16)}{suffix}"; path.write_bytes(content)
     u=(await db.execute(select(User).where(User.id==uid))).scalar_one(); u.avatar_url=f"/static/images/avatars/{path.name}"; await db.commit(); return {"user":user_json(u)}
 
+#удаление аватара
 @router.delete("/profile/avatar")
 async def delete_avatar(request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
     if not uid: raise HTTPException(401, "Войдите в аккаунт")
     u=(await db.execute(select(User).where(User.id==uid))).scalar_one(); u.avatar_url=None; await db.commit(); return {"user":user_json(u)}
 
+#изменение пароля
 @router.post("/profile/password")
 async def update_password(data: PasswordUpdate, request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
@@ -99,6 +108,7 @@ async def update_password(data: PasswordUpdate, request: Request, db: AsyncSessi
     if not pwd.verify(data.old_password, u.password_hash): raise HTTPException(400, "Старый пароль указан неверно")
     u.password_hash=pwd.hash(data.new_password); await db.commit(); return {"message":"Пароль изменён"}
 
+#каталог
 @router.get("/catalog")
 async def catalog(q: str = "", category: str = "", max_price: float = 0, sort: str = "rating", db: AsyncSession = Depends(get_session)):
     async def read_regions():
@@ -114,11 +124,13 @@ async def catalog(q: str = "", category: str = "", max_price: float = 0, sort: s
     data.sort(key=lambda x: x["price"] if sort == "price" else x["rating"], reverse=sort != "price")
     return {"items": data, "regions": [r.name for r in regions.scalars().all()], "categories": list(cats_by_id.values())}
 
+#регионы все
 @router.get("/regions")
 async def regions(db: AsyncSession = Depends(get_session)):
     items=(await db.execute(select(Region).order_by(Region.name))).scalars().all()
     return {"regions":[{"id":r.id,"name":r.name,"description":r.description,"cover_image":r.cover_image,"best_season":r.best_season} for r in items]}
 
+#регион конкретный
 @router.get("/regions/{region_id}")
 async def region_detail(region_id: int, db: AsyncSession = Depends(get_session)):
     r=(await db.execute(select(Region).where(Region.id==region_id))).scalar_one_or_none()
@@ -127,6 +139,7 @@ async def region_detail(region_id: int, db: AsyncSession = Depends(get_session))
     cats={c.id:c.name for c in (await db.execute(select(Category))).scalars().all()}
     return {"region":{"id":r.id,"name":r.name,"description":r.description or f"Регион {r.name}","cover_image":r.cover_image,"best_season":r.best_season},"attractions":[item_json(a,cats.get(a.category_id,"")) for a in attrs]}
 
+#обьект туристический конкретный
 @router.get("/attractions/{attraction_id}")
 async def attraction_detail(attraction_id: int, db: AsyncSession = Depends(get_session)):
     attraction = (await db.execute(select(Attraction).where(Attraction.id == attraction_id))).scalar_one_or_none()
@@ -140,6 +153,7 @@ async def attraction_detail(attraction_id: int, db: AsyncSession = Depends(get_s
             "gallery": [attraction.image_url, *gallery], "available_dates": [str(date.today())],
             "reviews": [{"rating": r.rating, "text": r.text} for r in reviews]}
 
+#создание бронирования
 @router.post("/bookings")
 async def book(data: BookingIn, request: Request, db: AsyncSession = Depends(get_session)):
     uid = request.session.get("user_id")
@@ -149,6 +163,7 @@ async def book(data: BookingIn, request: Request, db: AsyncSession = Depends(get
     b = Booking(booking_date=data.booking_date, participants=data.participants, total_price=tour.price * data.participants, user_id=uid, tour_id=tour.id); db.add(b); await db.commit()
     return {"message": "Бронирование создано", "booking_id": b.id, "total_price": b.total_price, "status": b.status}
 
+#
 @router.get("/me")
 async def me(request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
@@ -156,6 +171,7 @@ async def me(request: Request, db: AsyncSession = Depends(get_session)):
     u=(await db.execute(select(User).where(User.id==uid))).scalar_one(); bs=(await db.execute(select(Booking).where(Booking.user_id==uid))).scalars().all()
     return {"user":user_json(u, len(bs)),"bookings":[{"id":b.id,"date":str(b.booking_date),"participants":b.participants,"total":b.total_price,"status":b.status} for b in bs]}
 
+#изменение бронирования
 @router.patch("/bookings/{booking_id}")
 async def update_booking(booking_id: int, data: BookingUpdate, request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
@@ -169,6 +185,7 @@ async def update_booking(booking_id: int, data: BookingUpdate, request: Request,
     b.booking_date=data.booking_date; b.participants=data.participants; b.total_price=tour.price*data.participants; await db.commit()
     return {"message":"Бронирование изменено","booking_id":b.id,"total_price":b.total_price}
 
+#отмена бронирования
 @router.post("/bookings/{booking_id}/cancel")
 async def cancel_booking(booking_id: int, request: Request, db: AsyncSession = Depends(get_session)):
     uid=request.session.get("user_id")
