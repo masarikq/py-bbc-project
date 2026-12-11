@@ -8,8 +8,11 @@ from database.seed import seed_database
 from database.migrations import migrate_database
 
 app = FastAPI(title="TRAVEL MAP RUSSIA")
+#подключаем ссесию
 app.add_middleware(SessionMiddleware, secret_key="travel-map-development-key")
+#подключаем CORS, чтобы фронтенд мог обращаться к бэкенду по api
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
 app.include_router(router)
 
 @app.get("/tour/{attraction_id}")
